@@ -24,7 +24,7 @@ Closed-loop **position control of a DC gear motor** on an ESP32, with a live web
 | Reset | 0 (BOOT) |
 | I²C (OLED via TCA9548A @ 0x70) | default SDA / SCL |
 
-Buttons were moved off GPIO 25, 26, 27 and 14 for input because those are ADC2 pins, which conflict with Wi-Fi on the ESP32.
+The buttons sit on GPIO 16 to 19 because 25, 26 and 27 are taken by the encoder and the motor driver. The encoder uses 26 and 27 rather than 34 and 35 because 34 and 35 have no internal pull-up.
 
 ## Defaults
 
