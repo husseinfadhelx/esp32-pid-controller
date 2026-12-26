@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>تقرير مشروع: نظام التحكم PID اللاسلكي للمحركات (ESP32)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background-color: #fff;
+            margin: 40px auto;
+            max-width: 900px;
+            padding: 20px;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+            margin-bottom: 30px;
+        }
+        h2 {
+            color: #2980b9;
+            border-right: 4px solid #3498db;
+            padding-right: 10px;
+            background-color: #ecf0f1;
+            padding: 5px 15px;
+            margin-top: 30px;
+        }
+        h3 {
+            color: #34495e;
+        }
+        p {
+            text-align: justify;
+            font-size: 16px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 15px;
+        }
+        th, td {
+            border: 1px solid #bdc3c7;
+            padding: 12px;
+            text-align: right;
+        }
+        th {
+            background-color: #34495e;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .highlight {
+            background-color: #f1c40f;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        ul {
+            list-style-type: square;
+        }
+        li {
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>تقرير التصميم الفني: نظام التحكم PID اللاسلكي</h1>
+
+    <p>
+        يقدم هذا التقرير تفصيلاً هندسياً شاملاً لمشروع <strong>متحكم PID المدمج (Embedded PID Controller)</strong> المعتمد على شريحة ESP32. يهدف النظام إلى توفير تحكم دقيق في زاوية دوران المحركات (Position Control) باستخدام التغذية العكسية (Feedback) مع واجهة استخدام مزدوجة (لاسلكية عبر متصفح الويب، ومادية عبر أزرار وشاشات OLED). 
+    </p>
+
+    <!-- القسم الميكانيكي -->
+    <h2>1. ملاحظات هامة لقسم الميكانيك وتصميم النظم</h2>
+    <div class="card">
+        <p>تم تصميم هذا النظام ليتوافق تماماً مع المتطلبات الميكانيكية الدقيقة، حيث يوفر استجابة فورية للأحمال وتتبعاً دقيقاً للمسار (Trajectory Tracking). النقاط التالية تهم مهندسي الميكانيك:</p>
+        <ul>
+            <li><strong>الدقة العالية (High Resolution):</strong> يعتمد النظام على حساس دوران (Rotary Encoder) لقياس الموقع الفعلي للمحرك. المتغير <code>TICKS_PER_REV</code> يحدد عدد النبضات لكل دورة كاملة للميكانيزم، ويتم تحويلها إلى قياس دقيق بالدرجات (0 إلى 360 درجة) للتحكم الدقيق في التموضع.</li>
+            <li><strong>زمن الاستجابة (Control Loop Rate):</strong> تعمل حلقة الـ PID بتردد <strong>100Hz</strong> (كل 10 ملي ثانية). هذه السرعة تضمن تفاعلاً شبه فوري مع التغيرات في الحمل الميكانيكي أو الاحتكاك للحفاظ على استقرار النظام.</li>
+            <li><strong>تخفيف الاهتزازات (Smooth Actuation):</strong> يعمل المحرك بتردد PWM يبلغ <strong>5kHz</strong>. هذا التردد العالي يمنع الضوضاء المسموعة (Acoustic noise) ويوفر عزماً (Torque) ناعماً يقلل من الاهتزازات الميكانيكية وتآكل التروس (Gear backlash).</li>
+            <li><strong>الحماية ضد تراكم الخطأ (Anti-Windup):</strong> مدمج في خوارزمية الـ PID نظام لتحديد سقف التفاضل التكاملي (Integral Constrain) بين -1000 و +1000، مما يمنع المحرك من الدوران العنيف أو التذبذب الطائش عند مواجهة إعاقة ميكانيكية قوية لفترة طويلة.</li>
+            <li><strong>تحليل الاستجابة (Graphing):</strong> يوفر النظام رسماً بيانياً لحظياً (Real-time Graph) يقارن بين القيمة المطلوبة (Setpoint) والقيمة الفعلية (Process Value)، مما يسمح للمهندسين بتحليل استجابة النظام (Overshoot, Settling Time, Damping) بشكل مرئي مباشر.</li>
+        </ul>
+    </div>
+
+    <!-- القسم البرمجي -->
+    <h2>2. البنية البرمجية ونظام التحكم (Software Architecture)</h2>
+    <div class="card">
+        <p>تمت كتابة الكود البرمجي بلغة C++ باستخدام بيئة Arduino IDE. ويرتكز الهيكل البرمجي على المهام التالية:</p>
+        <ul>
+            <li><strong>خوارزمية الـ PID:</strong> حسابات مستمرة ومستقلة تشمل:
+                <ul>
+                    <li><em>التناسبي (P):</em> الاستجابة المباشرة للخطأ.</li>
+                    <li><em>التكاملي (I):</em> تصحيح الأخطاء المتراكمة على المدى الطويل للتأكد من وصول الخطأ للصفر (Steady-state error = 0).</li>
+                    <li><em>التفاضلي (D):</em> تخميد الحركة (Damping) لتجنب تجاوز الهدف (Overshoot).</li>
+                </ul>
+            </li>
+            <li><strong>المقاطعات البرمجية (Hardware Interrupts):</strong> قراءة الإنكودر تتم عبر <code>attachInterrupt</code> مما يضمن عدم ضياع أي نبضة ميكانيكية حتى أثناء انشغال المعالج بمهام أخرى مثل تحديث الشاشات أو الواي فاي.</li>
+            <li><strong>نظام الواجهة المزدوج (Dual-UI):</strong>
+                <ul>
+                    <li><em>الويب:</em> خادم ويب محلي (Access Point) يبث شبكة خاصة لتغيير المعاملات لاسلكياً ومراقبة المنحنى البياني بدون انترنت.</li>
+                    <li><em>الأزرار:</em> نظام Debouncing ذكي يدعم الضغط المطول، مع تأثيرات بصرية (Flash Effect) وتحديد رقم المرتبة العشرية النشطة لتسهيل التعديل اليدوي السريع.</li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+
+    <!-- القسم الكهربائي -->
+    <h2>3. التوصيلات الكهربائية والمكونات (Electrical & Hardware)</h2>
+    <div class="card">
+        <p>يعتمد النظام على متحكم ESP32 كنواة رئيسية. لضمان الموثوقية وعدم التعارض (خاصة بين الواي فاي ووحدة الـ ADC2)، تم اختيار أطراف التوصيل (Pins) بعناية فائقة لضمان استقرار الاتصال اللاسلكي.</p>
+        
+        <h3>القطع المستعملة:</h3>
+        <ul>
+            <li><strong>متحكم دقيق:</strong> شريحة ESP32 (توفر سرعة معالجة عالية وقدرات WiFi مدمجة).</li>
+            <li><strong>شاشات العرض:</strong> 5 شاشات OLED 1.3" (SH1106) تعمل ببروتوكول I2C.</li>
+            <li><strong>موسع بوابات I2C:</strong> شريحة TCA9548A (لحل مشكلة تطابق العناوين للشاشات الخمسة).</li>
+            <li><strong>مشغل المحرك (Motor Driver):</strong> درايفر محركات للتحكم بالاتجاه والسرعة (PWM).</li>
+            <li><strong>أزرار تحكم:</strong> 5 أزرار Push-Buttons عادية.</li>
+        </ul>
+
+        <h3>جدول التوصيلات (Pin Mapping):</h3>
+        <table>
+            <tr>
+                <th style="width: 20%;">الوحدة</th>
+                <th style="width: 30%;">اسم الطرف (ESP32 Pin)</th>
+                <th>ملاحظات الربط والتوصيل</th>
+            </tr>
+            <tr>
+                <td><strong>أزرار التحكم</strong></td>
+                <td>16 (Select), 17 (Up), 18 (Down), 19 (Step), 0 (Reset)</td>
+                <td>يتم ربط طرف من الزر بالبِن والطرف الآخر بـ <strong>GND</strong> مباشرة. (الكود يفعل مقاومة الرفع الداخلية <code>INPUT_PULLUP</code>).</td>
+            </tr>
+            <tr>
+                <td><strong>الإنكودر (Encoder)</strong></td>
+                <td>26 (Pin A), 27 (Pin B)</td>
+                <td>تم استخدام بِنات تدعم المقاومات الداخلية ولا تتعارض مع الواي فاي لضمان قراءة دقيقة لنبضات المحرك.</td>
+            </tr>
+            <tr>
+                <td><strong>مشغل المحرك</strong></td>
+                <td>32 (ENA), 33 (IN1), 25 (IN2)</td>
+                <td>الطرف 32 يخرج إشارة PWM للتحكم بالسرعة، بينما 33 و 25 للتحكم باتجاه الدوران.</td>
+            </tr>
+            <tr>
+                <td><strong>نظام I2C (TCA & OLED)</strong></td>
+                <td>21 (SDA), 22 (SCL)</td>
+                <td>تم تحديد سرعة الناقل بـ <code>100kHz</code> وإضافة دالة <code>TimeOut</code> لضمان أقصى درجات الاستقرار وعدم تجميد (Freezing) الشاشات أثناء التشغيل المستمر.</td>
+            </tr>
+        </table>
+        
+        <p><strong>ملاحظة حول الطاقة:</strong> لتجنب تجميد الشاشات نتيجة سحب التيار (Current Spike)، يُنصح بتغذية شريحة الـ TCA والشاشات من مصدر <strong>5V</strong> (طرف الـ VIN) وليس من منظم الجهد 3.3V الخاص بالـ ESP32.</p>
+    </div>
+
+</body>
+</html>
