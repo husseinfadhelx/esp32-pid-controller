@@ -4,6 +4,10 @@
 
 Closed-loop **position control of a DC gear motor** on an ESP32, with a live web dashboard and an on-device OLED menu.
 
+![Web dashboard: setpoint, Kp/Ki/Kd and the live setpoint vs. actual graph](docs/screenshots/web-ui.webp)
+
+<sub>Screenshot of the real web page from `webpage.h`, served by a small script that simulates the ESP32 (demo data).</sub>
+
 - **PID at 100 Hz** (every 10 ms) on the angle measured by a quadrature encoder, read with hardware interrupts so no pulse is lost
 - **Anti-windup**: the integral term is clamped to ±1000
 - **5 kHz PWM** through an H-bridge (ENA/IN1/IN2), with a minimum duty so the gearbox does not stall
